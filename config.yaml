@@ -1,0 +1,34 @@
+# 用户配置
+age: 30
+
+# 检查模式：close（收盘后检查）或 intraday（盘中检查）
+check_mode: close
+
+# 盘中检查频率（分钟），仅 intraday 模式生效
+intraday_interval: 60
+
+# 策略1：年K线MA5
+yearly_ma5:
+  symbols:
+    - SPY
+    - QQQ
+
+# 策略2：日K线MA120
+daily_ma120:
+  symbols:
+    - symbol: AAPL
+      industry: 科技
+    - symbol: JPM
+      industry: 金融
+    - symbol: KO
+      industry: 食品
+    - symbol: XOM
+      industry: 能源
+    - symbol: JNJ
+      industry: 医疗
+  first_buy_threshold: 0.85
+  second_buy_drop: 0.20
+
+# 推送渠道
+push_channels:
+  - pushdeer

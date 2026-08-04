@@ -32,10 +32,6 @@ def format_results(all_results, config: AppConfig) -> tuple:
     else:
         title = "📊 交易监控: 暂无信号"
 
-    # 添加策略3信息
-    content_lines.append("─" * 30)
-    content_lines.append(f"💡 自由资金: 剩余 10% 可随意支配")
-
     content = "\n".join(content_lines)
     return title, content
 

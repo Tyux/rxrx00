@@ -1,0 +1,71 @@
+name: trade alert
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'README.md'
+      - 'imgs/**'
+  schedule:
+    # 收盘模式：每天 UTC 21:00（北京时间凌晨 5:00，美股收盘后）
+    - cron: '0 21 * * 1-5'
+    # 盘中模式：交易时段每小时检查（UTC 14:30-21:00）
+    - cron: '30 14 * * 1-5'
+    - cron: '0 15 * * 1-5'
+    - cron: '0 16 * * 1-5'
+    - cron: '0 17 * * 1-5'
+    - cron: '0 18 * * 1-5'
+    - cron: '0 19 * * 1-5'
+    - cron: '0 20 * * 1-5'
+
+jobs:
+  alert:
+    name: trade alert check
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      actions: write
+
+    strategy:
+      matrix:
+        python-version: [3.13]
+
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v6
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v6
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+
+    - name: Run trade alert
+      run: |
+        python main.py
+      env:
+        PUSHDEER_SENDKEY: ${{ secrets.PUSHDEER_SENDKEY }}
+        BARK_KEY: ${{ secrets.BARK_KEY }}
+        SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+        TRADE_ALERT_CONFIG: ""
+
+    - name: Keep alive
+      uses: liskin/gh-workflow-keepalive@v1
+
+    - name: Delete workflow runs
+      uses: Mattraks/delete-workflow-runs@v2
+      with:
+        token: ${{ github.token }}
+        repository: ${{ github.repository }}
+        retain_days: 7
+        keep_minimum_runs: 7
+        delete_run_by_conclusion_pattern: success

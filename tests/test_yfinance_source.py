@@ -1,4 +1,4 @@
-# tests/test_yfinance_source.py
+## tests/test_yfinance_source.py
 import unittest
 from unittest.mock import patch, MagicMock
 import pandas as pd
@@ -7,9 +7,9 @@ from data.yfinance_source import YFinanceSource
 
 
 class TestYFinanceSource(unittest.TestCase):
-    def _make_mock_kline(self, prices, symbol="SPY"):
-        """创建模拟K线数据"""
-        dates = pd.date_range(start="2020-01-01", periods=len(prices), freq="Y")
+    def _make_mock_kline(self, prices):
+        """创建模拟K线数据（Ticker.history 格式，无 MultiIndex）"""
+        dates = pd.date_range(start="2020-01-01", periods=len(prices), freq="YE")
         data = pd.DataFrame({
             "Open": prices,
             "High": [p * 1.02 for p in prices],
@@ -17,17 +17,21 @@ class TestYFinanceSource(unittest.TestCase):
             "Close": prices,
             "Volume": [1000000] * len(prices)
         }, index=dates)
-        # yfinance download 返回 MultiIndex 格式
-        data.columns = pd.MultiIndex.from_product([[symbol], data.columns])
         return data
+
+    def _mock_ticker(self, mock_yf, return_value):
+        """配置 mock yf.Ticker 返回指定数据"""
+        mock_ticker = MagicMock()
+        mock_ticker.history.return_value = return_value
+        mock_yf.Ticker.return_value = mock_ticker
 
     @patch("data.yfinance_source.yf")
     def test_get_kline(self, mock_yf):
         """获取K线数据"""
         prices = [100, 110, 120, 130, 140, 150]
-        mock_yf.download.return_value = self._make_mock_kline(prices)
+        self._mock_ticker(mock_yf, self._make_mock_kline(prices))
         source = YFinanceSource()
-        df = source.get_kline("SPY", period="max", interval="1y")
+        df = source.get_kline("SPY", period="max", interval="1mo")
         self.assertIsInstance(df, pd.DataFrame)
         self.assertIn("Close", df.columns)
 
@@ -35,9 +39,9 @@ class TestYFinanceSource(unittest.TestCase):
     def test_get_ma(self, mock_yf):
         """计算MA5"""
         prices = [100, 110, 120, 130, 140, 150]
-        mock_yf.download.return_value = self._make_mock_kline(prices)
+        self._mock_ticker(mock_yf, self._make_mock_kline(prices))
         source = YFinanceSource()
-        ma5 = source.get_ma("SPY", period="max", interval="1y", window=5)
+        ma5 = source.get_ma("SPY", period="max", interval="1mo", window=5)
         # 最近5个收盘价均值: (110+120+130+140+150)/5 = 130
         self.assertAlmostEqual(ma5, 130.0)
 
@@ -45,7 +49,7 @@ class TestYFinanceSource(unittest.TestCase):
     def test_get_current_price(self, mock_yf):
         """获取当前价格"""
         prices = [100, 110, 120, 130, 140, 150]
-        mock_yf.download.return_value = self._make_mock_kline(prices)
+        self._mock_ticker(mock_yf, self._make_mock_kline(prices))
         source = YFinanceSource()
         price = source.get_current_price("SPY")
         self.assertEqual(price, 150)
@@ -62,8 +66,7 @@ class TestYFinanceSource(unittest.TestCase):
             "Close": prices,
             "Volume": [1000000] * len(prices)
         }, index=dates)
-        data.columns = pd.MultiIndex.from_product([["AAPL"], data.columns])
-        mock_yf.download.return_value = data
+        self._mock_ticker(mock_yf, data)
 
         source = YFinanceSource()
         ma120 = source.get_ma("AAPL", period="1y", interval="1d", window=120)
@@ -74,7 +77,7 @@ class TestYFinanceSource(unittest.TestCase):
     @patch("data.yfinance_source.yf")
     def test_get_kline_empty(self, mock_yf):
         """空数据返回"""
-        mock_yf.download.return_value = pd.DataFrame()
+        self._mock_ticker(mock_yf, pd.DataFrame())
         source = YFinanceSource()
         df = source.get_kline("INVALID", period="1y", interval="1d")
         self.assertTrue(df.empty)

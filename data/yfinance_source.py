@@ -13,22 +13,21 @@ class YFinanceSource(BaseDataSource):
         """获取K线数据"""
         logger.info(f"{LogEmoji.DATA} 获取 {symbol} K线数据 (period={period}, interval={interval})")
 
+        ticker = yf.Ticker(symbol)
         result = retry_request(
-            yf.download,
-            tickers=symbol,
+            ticker.history,
             period=period,
             interval=interval,
             auto_adjust=True,
-            progress=False,
         )
 
         if result is None or result.empty:
             logger.warning(f"{LogEmoji.WARNING} {symbol} K线数据为空")
             return pd.DataFrame()
 
-        # 处理 MultiIndex 列（yfinance 返回格式）
+        # Ticker.history() 不会返回 MultiIndex，但保险起见
         if isinstance(result.columns, pd.MultiIndex):
-            result = result.xs(symbol, axis=1, level=0)
+            result.columns = result.columns.get_level_values(-1)
 
         logger.info(f"{LogEmoji.SUCCESS} 获取 {symbol} K线数据成功，共 {len(result)} 条")
         return result
@@ -40,17 +39,26 @@ class YFinanceSource(BaseDataSource):
             logger.warning(f"{LogEmoji.WARNING} {symbol} 数据不足 {window} 条，无法计算 MA{window}")
             return 0.0
 
-        ma_value = df["Close"].iloc[-window:].mean()
+        ma_value = df["Close"].dropna().iloc[-window:].mean()
+        if pd.isna(ma_value):
+            logger.warning(f"{LogEmoji.WARNING} {symbol} MA{window} 计算结果为 NaN")
+            return 0.0
         logger.info(f"{LogEmoji.DATA} {symbol} MA{window} = {ma_value:.2f}")
         return round(float(ma_value), 2)
 
     def get_current_price(self, symbol: str) -> float:
-        """获取当前价格（最新收盘价）"""
+        """获取当前价格（最新有效收盘价）"""
         df = self.get_kline(symbol, period="5d", interval="1d")
         if df.empty:
             logger.warning(f"{LogEmoji.WARNING} {symbol} 无法获取当前价格")
             return 0.0
 
-        price = float(df["Close"].iloc[-1])
+        # 跳过 NaN（周末/盘中未收盘等）
+        close = df["Close"].dropna()
+        if close.empty:
+            logger.warning(f"{LogEmoji.WARNING} {symbol} 当前价格数据为空")
+            return 0.0
+
+        price = float(close.iloc[-1])
         logger.info(f"{LogEmoji.PRICE} {symbol} 当前价格 = {price:.2f}")
         return round(price, 2)

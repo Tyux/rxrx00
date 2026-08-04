@@ -22,7 +22,7 @@ class YearlyMA5Strategy(BaseStrategy):
 
         for symbol in self.symbols:
             try:
-                ma5 = self.data_source.get_ma(symbol, period="max", interval="1y", window=5)
+                ma5 = self.data_source.get_ma(symbol, period="max", interval="1mo", window=60)
                 current_price = self.data_source.get_current_price(symbol)
 
                 if ma5 == 0.0 or current_price == 0.0:
